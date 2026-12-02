@@ -1,3 +1,4 @@
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -21,6 +22,12 @@ public class Main extends JPanel implements MouseListener, ActionListener {
 
     boolean victory = false;
 
+    int enemyTarget = -1;
+    int enemyArmy = 0;
+    double enemyX, enemyY;
+    int ticks = 0;
+    boolean defeat = false;
+
     Timer timer = new Timer(20, this);
 
     public Main() {
@@ -39,6 +46,11 @@ public class Main extends JPanel implements MouseListener, ActionListener {
         target = -1;
         army = 0;
         victory = false;
+
+        enemyTarget = -1;
+        enemyArmy = 0;
+        ticks = 0;
+        defeat = false;
     }
 
     public void button(Graphics g, String text, int x, int y,
@@ -106,9 +118,18 @@ public class Main extends JPanel implements MouseListener, ActionListener {
                 g.drawString("" + army, (int) armyX - 10, (int) armyY + 4);
             }
 
+            if (enemyTarget != -1) {
+                g.setColor(Color.RED);
+                g.fillOval((int) enemyX - 15, (int) enemyY - 15, 30, 30);
+
+                g.setColor(Color.WHITE);
+                g.setFont(new Font("Arial", Font.BOLD, 12));
+                g.drawString("" + enemyArmy, (int) enemyX - 10, (int) enemyY + 4);
+            }
+
             button(g, "В МЕНЮ", 670, 10, 115, 40, Color.LIGHT_GRAY);
 
-            if (victory) {
+            if (victory || defeat) {
 
                 g.setColor(Color.DARK_GRAY);
                 g.fillRect(200, 180, 400, 140);
@@ -116,7 +137,11 @@ public class Main extends JPanel implements MouseListener, ActionListener {
                 g.setColor(Color.WHITE);
                 g.setFont(new Font("Arial", Font.BOLD, 36));
 
-                g.drawString("ПОБЕДА!", 310, 235);
+                if (victory) {
+                    g.drawString("ПОБЕДА!", 310, 235);
+                } else {
+                    g.drawString("ПОРАЖЕНИЕ!", 270, 235);
+                }
 
                 button(g, "В МЕНЮ", 280, 260, 240, 40, Color.GREEN);
             }
@@ -183,7 +208,7 @@ public class Main extends JPanel implements MouseListener, ActionListener {
                 return;
             }
 
-            if (victory) {
+            if (victory || defeat) {
 
                 if (inside(mx, my, 280, 260, 240, 40)) {
                     menu = 0;
@@ -219,7 +244,6 @@ public class Main extends JPanel implements MouseListener, ActionListener {
                     else {
 
                         army = soldiers[selected];
-
                         soldiers[selected] = 0;
 
                         armyX = x[selected];
@@ -249,7 +273,6 @@ public class Main extends JPanel implements MouseListener, ActionListener {
         else if (army > soldiers[target]) {
 
             soldiers[target] = army - soldiers[target];
-
             owner[target] = 1;
         }
 
@@ -262,15 +285,86 @@ public class Main extends JPanel implements MouseListener, ActionListener {
         target = -1;
 
         if (owner[0] == 1 && owner[1] == 1
-                && owner[2] == 1 && owner[3] == 1) {
+                && owner[2] == 1 && owner[3] == 1
+                && enemyTarget == -1) {
 
             victory = true;
         }
     }
 
+    public void enemyAttack() {
+
+        if (enemyTarget != -1) return;
+
+        int from = -1;
+        int to = -1;
+
+        for (int i = 0; i < 4; i++) {
+
+            if (owner[i] == 2 &&
+                    (from == -1 || soldiers[i] > soldiers[from])) {
+                from = i;
+            }
+
+            if (owner[i] == 1 &&
+                    (to == -1 || soldiers[i] < soldiers[to])) {
+                to = i;
+            }
+        }
+
+        if (from != -1 && to != -1 &&
+                soldiers[from] / 2 > soldiers[to] + 3) {
+
+            enemyArmy = soldiers[from] / 2;
+            soldiers[from] -= enemyArmy;
+
+            enemyX = x[from];
+            enemyY = y[from];
+            enemyTarget = to;
+        }
+    }
+
+    public void moveEnemy() {
+
+        if (enemyTarget == -1) return;
+
+        double dx = x[enemyTarget] - enemyX;
+        double dy = y[enemyTarget] - enemyY;
+        double distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance <= 3) {
+
+            if (owner[enemyTarget] == 2) {
+                soldiers[enemyTarget] += enemyArmy;
+            }
+
+            else if (enemyArmy > soldiers[enemyTarget]) {
+                soldiers[enemyTarget] =
+                        enemyArmy - soldiers[enemyTarget];
+
+                owner[enemyTarget] = 2;
+
+                if (selected == enemyTarget)
+                    selected = -1;
+            }
+
+            else {
+                soldiers[enemyTarget] -= enemyArmy;
+            }
+
+            enemyTarget = -1;
+            enemyArmy = 0;
+
+        } else {
+
+            enemyX += dx / distance * 3;
+            enemyY += dy / distance * 3;
+        }
+    }
+
     public void actionPerformed(ActionEvent e) {
 
-        if (menu == 1 && target != -1 && !victory) {
+        if (menu == 1 && target != -1 && !victory && !defeat) {
 
             double dx = x[target] - armyX;
             double dy = y[target] - armyY;
@@ -286,6 +380,35 @@ public class Main extends JPanel implements MouseListener, ActionListener {
 
                 armyX += dx / distance * 3;
                 armyY += dy / distance * 3;
+            }
+        }
+
+        if (menu == 1 && !victory && !defeat) {
+
+            ticks++;
+
+            if (ticks % 50 == 0) {
+                for (int i = 0; i < 4; i++)
+                    soldiers[i]++;
+            }
+
+            if (ticks % 100 == 0)
+                enemyAttack();
+
+            moveEnemy();
+
+            if (owner[0] == 2 && owner[1] == 2
+                    && owner[2] == 2 && owner[3] == 2
+                    && target == -1) {
+
+                defeat = true;
+            }
+
+            if (owner[0] == 1 && owner[1] == 1
+                    && owner[2] == 1 && owner[3] == 1
+                    && enemyTarget == -1) {
+
+                victory = true;
             }
         }
 
